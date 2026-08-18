@@ -45,6 +45,13 @@ export const createPrismaRedisCache = ({
       return next(params);
     };
 
+    // Do not cache queries that run inside a Prisma interactive transaction ($transaction callback).
+    // These queries are part of a database session and must always hit the database to ensure
+    // consistency with any uncommitted writes made earlier in the same transaction.
+    if (params.runInTransaction) {
+      return fetchFromPrisma(params);
+    }
+
     // Do not cache any Prisma method specified in the defaultExcludeCacheMethods option
     const excludedCacheMethods: PrismaAction[] = defaultCacheMethods.filter((cacheMethod) => {
       return excludeMethods.includes(cacheMethod);

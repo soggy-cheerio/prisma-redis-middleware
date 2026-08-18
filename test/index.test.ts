@@ -379,4 +379,46 @@ describe.each<{
     // Test that the excluded cache method was not cached
     assert.equal(JSON.parse((await redis.get(cacheKey2)) as string), null);
   });
+
+  test("should bypass cache for queries running inside a Prisma transaction (runInTransaction: true)", async () => {
+    let callCount = 0;
+    const transactionNext = () => {
+      callCount++;
+      return Promise.resolve(dbValue);
+    };
+
+    const middleware = createPrismaRedisCache({
+      cacheTime,
+      storage: { type: "redis", options: { client: redis } },
+    });
+
+    // Run the same query twice inside a transaction
+    await middleware(
+      {
+        args,
+        action: action1,
+        model: model1,
+        dataPath: [],
+        runInTransaction: true,
+      },
+      transactionNext,
+    );
+
+    await middleware(
+      {
+        args,
+        action: action1,
+        model: model1,
+        dataPath: [],
+        runInTransaction: true,
+      },
+      transactionNext,
+    );
+
+    // The database should have been called twice — no deduplication or caching
+    expect(callCount).toBe(2);
+
+    // Nothing should have been written to Redis
+    assert.equal(await redis.get(cacheKey1), null);
+  });
 });
